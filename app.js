@@ -41,7 +41,7 @@ function fmtTimeAr(d){return fmtTime(d);}
 
 function loadCfg(){
   const def={city:{n:'الغردقة',lat:27.2579,lng:33.8116},gps:false,locSet:false,method:'Egyptian',
-    adhan:{on:true,sheikhId:'alafasy',file:'audio/adhan-alafasy.mp3',fajrOn:true,fajrFile:'audio/adhan-fajr.mp3'},khatmaStart:todayISO(),notify:false,lastNotified:{}};
+    adhan:{on:true,sheikhId:'alafasy',file:'audio/adhan-alafasy.mp3',fajrOn:true,fajrFile:'audio/adhan-fajr.mp3'},preAdhan:{on:true,min:10},khatmaStart:todayISO(),notify:false,lastNotified:{}};
   try{const s=JSON.parse(localStorage.getItem(CFG_KEY)||'{}');return Object.assign({},def,s,{adhan:Object.assign({},def.adhan,s.adhan||{})});}
   catch(e){return def;}
 }
@@ -87,15 +87,18 @@ function portionFor(day,idx){
   const juz=((day-1)%30)+1;
   return {juz,idx,day,cycle:Math.floor((day-1)/30)+1};
 }
-let PARTS=null, SURAHS=null, DUAS=null, ADHAN_LIST=[];
+let PARTS=null, SURAHS=null, DUAS=null, ADHAN_LIST=[], ADHKAR=[];
 async function loadStatic(){
-  const [p,s,d,a]=await Promise.all([
+  const [p,s,d,a,k]=await Promise.all([
     fetch('data/parts.json').then(r=>r.json()),
     fetch('data/surahs.json').then(r=>r.json()),
     fetch('data/duas.json').then(r=>r.json()),
-    fetch('data/adhan.json').then(r=>r.json()).catch(()=>[])
+    fetch('data/adhan.json').then(r=>r.json()).catch(()=>[]),
+    fetch('data/adhkar.json').then(r=>r.json()).catch(()=>[])
   ]);
-  PARTS=p;SURAHS=s;DUAS=d;ADHAN_LIST=Array.isArray(a)?a:[];
+  PARTS=p;SURAHS=s;DUAS=d;
+  ADHAN_LIST=Array.isArray(a)?a:[];
+  ADHKAR=Array.isArray(k)?k:[];
 }
 function surahName(n){return (SURAHS&&SURAHS[n-1]&&SURAHS[n-1].name)||('سورة '+n);}
 const juzCache={};
@@ -290,6 +293,16 @@ function renderSettings(){
     </div>
   </div>
   <div class="field" style="margin-top:16px">
+    <label>تنبيه قبل الأذان</label>
+    <div class="switch" style="border:0;padding:0 0 8px">
+      <div><div class="st">نبّهني قبل الأذان</div><div class="sd">${cfg.preAdhan.on?('قبل '+cfg.preAdhan.min+' دقيقة'):'مقفول'}</div></div>
+      <label class="toggle"><input type="checkbox" id="preOn" ${cfg.preAdhan.on?'checked':''}><i></i></label>
+    </div>
+    <div class="segbtns">
+      ${[5,10,15].map(m=>`<button class="segbtn ${cfg.preAdhan.min===m?'active':''}" data-pre="${m}">${m===5?'٥':m===10?'١٠':'١٥'} دقايق</button>`).join('')}
+    </div>
+  </div>
+  <div class="field" style="margin-top:16px">
     <label>إشعار الصلاة</label>
     <div class="hint" style="margin:0 0 8px">${nstat}</div>
     ${(typeof Notification!=='undefined'&&Notification.permission==='granted')
@@ -324,6 +337,8 @@ function renderSettings(){
     b.onclick=()=>{playAdhan(b.dataset.file);};
   });
   const nb=$('#notifyBtn'); if(nb)nb.onclick=()=>askNotify();
+  const po=$('#preOn'); if(po)po.onchange=e=>{cfg.preAdhan.on=e.target.checked;saveCfg();scheduleNotifications();renderSettings();};
+  document.querySelectorAll('[data-pre]').forEach(b=>{b.onclick=()=>{cfg.preAdhan.min=+b.dataset.pre;cfg.preAdhan.on=true;saveCfg();scheduleNotifications();renderSettings();toast('التنبيه قبل الأذان بـ'+cfg.preAdhan.min+' دقيقة');};});
   $('#kstart').onchange=e=>{
     const v=dmyToIso(e.target.value);
     if(!v){toast('اكتب التاريخ كده: 28/12/2026');e.target.value=isoToDmy(cfg.khatmaStart);return;}
@@ -341,6 +356,120 @@ function nextRamadanStart(){
     d=new Date(d.getTime()+86400000);
   }
   return todayISO();
+}
+
+
+// ---- views ----
+function showView(v){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.view===v));
+  const map={home:'#viewHome',qibla:'#viewQibla',adhkar:'#viewAdhkar'};
+  Object.keys(map).forEach(k=>{const el=$(map[k]);if(el)el.hidden=(k!==v);});
+  if(v==='qibla')initQibla();
+  if(v==='adhkar')renderAdhkar(currentAdhkarGroup);
+  window.scrollTo({top:0,behavior:'instant'});
+}
+// ---- qibla ----
+const KAABA={lat:21.4225,lng:39.8262};
+function qiblaBearing(lat,lng){
+  const p1=lat*Math.PI/180,p2=KAABA.lat*Math.PI/180,dl=(KAABA.lng-lng)*Math.PI/180;
+  const y=Math.sin(dl)*Math.cos(p2);
+  const x=Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(dl);
+  return (Math.atan2(y,x)*180/Math.PI+360)%360;
+}
+function haversineKm(lat,lng){
+  const R=6371,p1=lat*Math.PI/180,p2=KAABA.lat*Math.PI/180;
+  const dp=(KAABA.lat-lat)*Math.PI/180,dl=(KAABA.lng-lng)*Math.PI/180;
+  const a=Math.sin(dp/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2;
+  return 2*R*Math.asin(Math.sqrt(a));
+}
+let heading=null,qbearing=0;
+function initQibla(){
+  qbearing=qiblaBearing(cfg.city.lat,cfg.city.lng);
+  const qb=$('#qb'),qd=$('#qdist'),qc=$('#qcord');
+  if(qb)qb.textContent=Math.round(qbearing)+'°';
+  if(qd)qd.textContent=Math.round(haversineKm(cfg.city.lat,cfg.city.lng)).toLocaleString('en-US');
+  if(qc)qc.textContent=cfg.city.n;
+  drawCompass();
+}
+function drawCompass(){
+  const dial=$('#qdial'),arrow=$('#qarrow');
+  if(!dial||!arrow)return;
+  if(heading==null){
+    dial.style.transform='rotate(0deg)';
+    arrow.style.transform=`rotate(${qbearing}deg)`;
+    $('#qstate').textContent='البوصلة مش شغالة — دوس «تشغيل البوصلة» وخلي الموبايل أفقي. الزاوية فوق محسوبة من إحداثياتك.';
+  }else{
+    dial.style.transform=`rotate(${-heading}deg)`;
+    arrow.style.transform=`rotate(${qbearing}deg)`;
+    $('#qstate').textContent='البوصلة شغالة — لف الموبايل لحد ما السهم يبقى فوق (ناحية الشمال الحقيقي).';
+  }
+}
+function onOrient(e){
+  let h=null;
+  if(typeof e.webkitCompassHeading==='number'&&!isNaN(e.webkitCompassHeading))h=e.webkitCompassHeading;
+  else if(e.absolute&&typeof e.alpha==='number')h=(360-e.alpha)%360;
+  else if(typeof e.alpha==='number'&&window._qAbs)h=(360-e.alpha)%360;
+  if(h!=null&&!isNaN(h)){heading=h;drawCompass();}
+}
+async function enableCompass(){
+  try{
+    if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission){
+      const r=await DeviceOrientationEvent.requestPermission();
+      if(r!=='granted'){toast('محتاج إذن البوصلة');return;}
+    }
+  }catch(e){}
+  window._qAbs=false;
+  window.addEventListener('deviceorientationabsolute',e=>{window._qAbs=true;onOrient(e);},true);
+  window.addEventListener('deviceorientation',onOrient,true);
+  $('#qstate').textContent='بنجهز البوصلة… حرّك الموبايل شوية.';
+  setTimeout(()=>{if(heading==null){$('#qstate').textContent='الموبايل مش بيدّي قراءة بوصلة. الزاوية من الشمال مكتوبة فوق — تقدر تمشي عليها ببوصلة عادية.';}},2500);
+}
+// ---- adhkar ----
+let currentAdhkarGroup='morning';
+const adhkarCount={};
+function renderAdhkar(g){
+  currentAdhkarGroup=g||'morning';
+  document.querySelectorAll('.segbtn[data-g]').forEach(b=>b.classList.toggle('active',b.dataset.g===currentAdhkarGroup));
+  const list=$('#adhkarList'); if(!list)return;
+  const items=ADHKAR.filter(x=>x.g===currentAdhkarGroup);
+  list.innerHTML=items.map((x,i)=>{
+    const key=currentAdhkarGroup+'-'+x.id+'-'+i;
+    if(adhkarCount[key]===undefined)adhkarCount[key]=x.c;
+    const left=adhkarCount[key];
+    return `<div class="dhikr${left===0?' done':''}" data-key="${key}" data-i="${i}">
+      <div class="dt">${x.t}</div>
+      <div class="df"><span>${x.s}</span><span class="dc">${left===0?'✓ تم':'باقي '+left}</span></div>
+    </div>`;
+  }).join('');
+  list.querySelectorAll('.dhikr').forEach(el=>{
+    el.onclick=()=>{
+      const key=el.dataset.key; const i=+el.dataset.i;
+      if(adhkarCount[key]>0){
+        adhkarCount[key]--;
+        if(navigator.vibrate)navigator.vibrate(12);
+        renderAdhkar(currentAdhkarGroup);
+      }
+    };
+  });
+}
+// ---- tasbih ----
+const TASBIH=['سُبْحَانَ اللهِ','الْحَمْدُ لِلَّهِ','اللهُ أَكْبَرُ'];
+let tIdx=0,tCount=0,tTarget=33;
+function renderTasbih(){
+  const l=$('#tlabel'),c=$('#tcount'),tg=$('#ttarget'),cy=$('#tcycle');
+  if(!l)return;
+  l.textContent=TASBIH[tIdx]; c.textContent=tCount; tg.textContent='/ '+tTarget;
+  if(cy)cy.textContent=tIdx===0?'المرحلة ١ من ٣':tIdx===1?'المرحلة ٢ من ٣':'المرحلة ٣ من ٣';
+}
+function tasbihTap(){
+  tCount++;
+  if(navigator.vibrate)navigator.vibrate(10);
+  if(tCount>=tTarget){
+    tCount=0;tIdx=(tIdx+1)%3;
+    if(navigator.vibrate)navigator.vibrate([30,40,30]);
+    toast('تمّت '+tTarget+' — '+TASBIH[(tIdx+2)%3]);
+  }
+  renderTasbih();
 }
 
 // ---- notifications ----
@@ -367,12 +496,22 @@ function scheduleNotifications(){
   PRAYERS.forEach(p=>{const t=times[p.k];if(t.getTime()>now)list.push({name:p.n,at:t,key:p.k});});
   const tom=new Date(now+86400000);tom.setHours(4,0,0,0);
   list.push({name:'فجر الغد',at:times.tomorrowFajr,key:'fajr'});
+  if(cfg.preAdhan&&cfg.preAdhan.on){
+    list.slice().forEach(item=>{
+      const at=new Date(item.at.getTime()-cfg.preAdhan.min*60000);
+      if(at.getTime()>now)list.push({name:item.name,at,key:item.key,pre:true});
+    });
+  }
   list.forEach(item=>{
     const ms=item.at.getTime()-Date.now();
     if(ms>0&&ms<26*3600000){
       notifTimers.push(setTimeout(()=>{
-        notifyNow('أذان '+item.name,fmtTimeAr(item.at)+' — '+cfg.city.n);
-        playAdhan(null,item.key);
+        if(item.pre){
+          notifyNow('فاضل '+cfg.preAdhan.min+' دقايق على أذان '+item.name,fmtTimeAr(item.at)+' — '+cfg.city.n);
+        }else{
+          notifyNow('أذان '+item.name,fmtTimeAr(item.at)+' — '+cfg.city.n);
+          playAdhan(null,item.key);
+        }
         cfg.lastNotified[item.name]=Date.now();saveCfg();
         renderHome();
       },ms));
@@ -447,8 +586,7 @@ document.querySelectorAll('.tab').forEach(tb=>{
     tb.classList.add('active');
     const v=tb.dataset.view;
     if(v==='settings'){renderSettings();$('#settingsSheet').hidden=false;}
-    else if(v==='khatma'){$('#khatma').scrollIntoView({behavior:'smooth',block:'center'});}
-    else{window.scrollTo({top:0,behavior:'smooth'});}
+    else{showView(v);}
   };
 });
 // ---- init ----
@@ -458,6 +596,12 @@ async function init(){
   renderHome();
   scheduleNotifications();
   checkAdhan();
+  const qb=$('#qenable'); if(qb)qb.onclick=enableCompass;
+  const tt=$('#ttap'); if(tt)tt.onclick=tasbihTap;
+  document.querySelectorAll('.segbtn[data-t]').forEach(b=>{b.onclick=()=>{tTarget=+b.dataset.t;tCount=0;renderTasbih();};});
+  const tr=$('#treset'); if(tr)tr.onclick=()=>{tCount=0;tIdx=0;renderTasbih();};
+  document.querySelectorAll('.segbtn[data-g]').forEach(b=>{b.onclick=()=>renderAdhkar(b.dataset.g);});
+  renderTasbih();
   setInterval(tickCountdown,1000);
   setInterval(()=>{computeTimes();renderHome();scheduleNotifications();},60000);
   document.addEventListener('visibilitychange',()=>{
@@ -477,6 +621,8 @@ async function init(){
   if(g){cfg.gps=true;cfg.locSet=true;cfg.city={n:'موقعي',lat:+g[1],lng:+g[2]};saveCfg();computeTimes();renderHome();const ls=$('#locSheet');if(ls)ls.hidden=true;}
   const m=(location.hash||'').match(/^#prayer(\d)$/);
   if(m)setTimeout(()=>openPrayer(Number(m[1])),350);
+  if(location.hash==='#qibla'){showView('qibla');}
+  if(location.hash==='#adhkar'){showView('adhkar');}
   if(location.hash==='#settings'){const ls=$('#locSheet');if(ls)ls.hidden=true;renderSettings();$('#settingsSheet').hidden=false;}
 }
 init();
