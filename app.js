@@ -208,6 +208,7 @@ async function openPrayer(idx){
   $('#psSub').textContent=`يوم ${ard(Math.min(Math.max(day,1),30))} · الجزء ${ard(pr?pr.juz:1)}`;
   const body=$('#psBody');
   body.innerHTML='<div class="note">بيتحمّل…</div>';
+  const _ls=$('#locSheet'); if(_ls)_ls.hidden=true;
   $('#prayerSheet').hidden=false;
   if(!pr){body.innerHTML='<div class="note">الختمة لسه مبدأتش.</div>';return;}
   let juz;
