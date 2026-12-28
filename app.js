@@ -742,6 +742,31 @@ function wireShare(){
   };
 }
 
+// ---- native app bridge (APK notifications) ----
+function nativeSchedule(){
+  if(!window.Android||!window.Android.setSchedule)return;
+  try{
+    const c=new adhan.Coordinates(cfg.city.lat,cfg.city.lng);
+    const p=adhan.CalculationMethod[cfg.method]?adhan.CalculationMethod[cfg.method]():adhan.CalculationMethod.Egyptian();
+    p.madhab=adhan.Madhab.Shafi; if(p.adjustments)p.adjustments.dhuhr=-1;
+    const out=[];const now=Date.now();
+    for(let i=0;i<7;i++){
+      const d=new Date();d.setDate(d.getDate()+i);
+      const pt=new adhan.PrayerTimes(c,d,p);
+      PRAYERS.forEach(pr=>{
+        const t=pt[pr.k]; if(!t||!(t instanceof Date))return;
+        if(t.getTime()>now+60000)out.push({t:t.getTime(),title:'أذان '+pr.n,body:fmtTime(t)+' — '+cfg.city.n,pre:false});
+        if(cfg.preAdhan&&cfg.preAdhan.on){
+          const pre=new Date(t.getTime()-cfg.preAdhan.min*60000);
+          if(pre.getTime()>now+60000)out.push({t:pre.getTime(),title:'فاضل '+cfg.preAdhan.min+' دقايق على أذان '+pr.n,body:fmtTime(t)+' — '+cfg.city.n,pre:true});
+        }
+      });
+    }
+    out.sort((a,b)=>a.t-b.t);
+    window.Android.setSchedule(JSON.stringify(out.slice(0,180)));
+  }catch(e){}
+}
+
 // ---- init ----
 async function init(){
   try{await loadStatic();}catch(e){console.warn('static load failed',e);}
@@ -749,6 +774,7 @@ async function init(){
   renderHome();
   scheduleNotifications();
   checkAdhan();
+  nativeSchedule();
   const qb=$('#qenable'); if(qb)qb.onclick=enableCompass;
   const tt=$('#ttap'); if(tt)tt.onclick=tasbihTap;
   document.querySelectorAll('.segbtn[data-t]').forEach(b=>{b.onclick=()=>{tTarget=+b.dataset.t;tCount=0;renderTasbih();};});
@@ -759,7 +785,7 @@ async function init(){
   setInterval(()=>{computeTimes();renderHome();scheduleNotifications();if(cfg.share)fsPull().then(()=>renderHome()).catch(()=>{});},60000);
   if(cfg.share)fsPull().then(()=>{renderHome();}).catch(()=>{});
   document.addEventListener('visibilitychange',()=>{
-    if(!document.hidden){computeTimes();renderHome();scheduleNotifications();}
+    if(!document.hidden){computeTimes();renderHome();scheduleNotifications();nativeSchedule();}
   });
   if('serviceWorker' in navigator){
     navigator.serviceWorker.register('sw.js').then(reg=>{
