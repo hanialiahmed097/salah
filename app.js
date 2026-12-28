@@ -280,12 +280,9 @@ function renderSettings(){
     <div><div class="st">الأذان صوت</div><div class="sd">${adhanName()?('الشيخ: '+adhanName()):(ADHAN_LIST.length?'اختار الشيخ تحت':'لسه مفيش ملفات أذان مركّبة')}</div></div>
     <label class="toggle"><input type="checkbox" id="adhanOn" ${cfg.adhan.on?'checked':''}><i></i></label>
   </div>
-  <div class="switch">
-    <div><div class="st">أذان مختلف للفجر</div><div class="sd">فيه «الصلاة خير من النوم»</div></div>
-    <label class="toggle"><input type="checkbox" id="fajrOn" ${cfg.adhan.fajrOn?'checked':''}><i></i></label>
-  </div>
   <div class="field" style="margin-top:12px">
     <label>الشيخ</label>
+    <div class="hint" style="margin:0 0 8px">أذان الفجر دايماً بنسخة «الصلاة خير من النوم»؛ باقي الصلوات بالشيخ اللي تختاره.</div>
     <div id="sheikhList">${ADHAN_LIST.length?ADHAN_LIST.map(s=>`
       <label class="srow"><input type="radio" name="sheikh" value="${s.id}" ${cfg.adhan.sheikhId===s.id?'checked':''}>
         <span class="sname">${s.name}</span><span class="sdur">${s.dur||''}</span>
@@ -320,7 +317,6 @@ function renderSettings(){
   };
   $('#methSel').onchange=e=>{cfg.method=e.target.value;saveCfg();computeTimes();renderHome();};
   $('#adhanOn').onchange=e=>{cfg.adhan.on=e.target.checked;saveCfg();};
-  const fo=$('#fajrOn'); if(fo)fo.onchange=e=>{cfg.adhan.fajrOn=e.target.checked;saveCfg();};
   document.querySelectorAll('input[name=sheikh]').forEach(r=>{
     r.onchange=()=>{cfg.adhan.sheikhId=r.value;saveCfg();renderSettings();toast('اتحفظ: '+adhanName());};
   });
@@ -400,7 +396,7 @@ async function playAdhan(file,prayerKey){
   if(!cfg.adhan.on)return;
   let f=file;
   if(!f){
-    f=(prayerKey==='fajr'&&cfg.adhan.fajrOn)?cfg.adhan.fajrFile:adhanFile();
+    f=(prayerKey==='fajr')?cfg.adhan.fajrFile:adhanFile();
   }
   const a=$('#adhanAudio');
   a.src=f;
