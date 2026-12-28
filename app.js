@@ -188,9 +188,21 @@ function renderKhatma(){
       <div class="kcell"><b>${ard(juzDone)}</b><span>جزء مقروء من 30</span></div>
       <div class="kcell"><b>${ard(Math.max(0,30-juzDone))}</b><span>جزء فاضل</span></div>
     </div>
-    <button class="btn btn-ghost btn-block btn-sm" id="goToday">اقرأ جزء النهاردة</button>`;
+    <button class="btn btn-ghost btn-block btn-sm" id="goToday">اقرأ جزء النهاردة</button>
+    <div id="shareLine" class="shareline" hidden></div>`;
   const b=$('#goToday');
   if(b)b.onclick=()=>openPrayer(0);
+  const sl=$('#shareLine');
+  if(sl){
+    if(!cfg.share){sl.hidden=true;}
+    else{
+      sl.hidden=false;
+      const others=(SHARE_STATE.members||[]).filter(m=>m.mid!==myMid());
+      if(SHARE_STATE.err==='notfound')sl.innerHTML='كود الختمة مش موجود على السيرفر — راجع الإعدادات.';
+      else if(!others.length)sl.innerHTML='الختمة المشتركة: الكود <b>'+esc(cfg.share.code)+'</b> — ابعت الكود للي معاك.';
+      else sl.innerHTML='معاك في الختمة: '+others.map(m=>esc(m.name||'صاحبك')+' <b>'+ard((m.juz||[]).length)+'</b> جزء').join(' · ');
+    }
+  }
 }
 function isQadrNight(now){
   const h=hijriParts(now);
@@ -243,7 +255,7 @@ async function openPrayer(idx){
   html+='<div class="note">النص القرآني من مصحف عثماني (رواية حفص عن عاصم) — مصدره alquran.cloud، ومتشيّك آية آية عند البناء.</div>';
   body.innerHTML=html;
   const mr=$('#markRead');
-  if(mr)mr.onclick=()=>{const r=loadRead();r[readKey(day,idx)]=Date.now();saveRead(r);toast('تسجّل. ربنا يتقبل.');openPrayer(idx);renderHome();};
+  if(mr)mr.onclick=()=>{const r=loadRead();r[readKey(day,idx)]=Date.now();saveRead(r);toast('تسجّل. ربنا يتقبل.');if(cfg.share)fsPush().then(()=>fsPull()).then(()=>{renderHome();}).catch(()=>{});openPrayer(idx);renderHome();};
 }
 const PART_ORD=['الربع الأول','الربع التاني','الربع التالت','الربع الرابع','الربع الخامس'];
 function renderAyat(juz,spec){
@@ -322,6 +334,10 @@ function renderSettings(){
       <button class="btn btn-ghost btn-sm" id="startRamadan">ابدأ من أول رمضان</button>
     </div>
   </div>
+  <div class="field" style="margin-top:16px">
+    <label>الختمة المشتركة</label>
+    ${shareHtml()}
+  </div>
   <div class="field">
     <label>إعادة ضبط</label>
     <button class="btn btn-ghost btn-sm" id="resetRead">امسح علامات القراءة</button>
@@ -352,6 +368,7 @@ function renderSettings(){
   $('#startToday').onclick=()=>{cfg.khatmaStart=todayISO();saveCfg();renderHome();renderSettings();toast('الختمة بتبدأ من النهاردة');};
   $('#startRamadan').onclick=()=>{cfg.khatmaStart=nextRamadanStart();saveCfg();renderHome();renderSettings();toast('الختمة بتبدأ أول رمضان');};
   $('#resetRead').onclick=()=>{if(confirm('تمسح كل علامات القراءة؟')){saveRead({});renderHome();toast('اتمسحت');}};
+  wireShare();
 }
 function nextRamadanStart(){
   let d=new Date();
@@ -597,6 +614,134 @@ document.querySelectorAll('.tab').forEach(tb=>{
     else{showView(v);}
   };
 });
+// ---- shared khatma (Firestore REST, no accounts) ----
+const FS_URL='https://firestore.googleapis.com/v1/projects/salah-sync-e56ad/databases/(default)/documents/khatmas';
+const FS_KEY='AIzaSyCMICGIUeEcotamZRJB9boTnu2FmHkW77g';
+const CODE_ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+let SHARE_STATE={code:null,members:[],err:null,loading:false};
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function randCode(n){let s='';for(let i=0;i<n;i++)s+=CODE_ALPHA[Math.floor(Math.random()*CODE_ALPHA.length)];return s;}
+function myMid(){if(!cfg.mid){cfg.mid=randCode(10);saveCfg();}return cfg.mid;}
+function doneJuzList(){
+  const r=loadRead();const pre=cfg.khatmaStart+'|';const out=[];
+  for(let d=1;d<=30;d++){let all=true;for(let i=0;i<5;i++){if(!r[pre+d+'|'+i]){all=false;break;}}
+    if(all)out.push(((d-1)%30)+1);}
+  return out.filter((v,i,a)=>a.indexOf(v)===i).sort((a,b)=>a-b);
+}
+async function fsPush(){
+  const s=cfg.share;if(!s||!s.code)return false;
+  const mid=myMid();
+  const payload={v:1,name:s.name||'أنا',juz:doneJuzList(),at:Date.now(),start:cfg.khatmaStart};
+  const body={fields:{
+    members:{mapValue:{fields:{[mid]:{stringValue:JSON.stringify(payload)}}}},
+    updatedAt:{timestampValue:new Date().toISOString()}
+  }};
+  const url=`${FS_URL}/${s.code}?key=${FS_KEY}&updateMask.fieldPaths=members.${mid}&updateMask.fieldPaths=updatedAt`;
+  const r=await fetch(url,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  return r.ok;
+}
+async function fsPull(code){
+  const s=cfg.share;const c=code||(s&&s.code);if(!c)return SHARE_STATE;
+  SHARE_STATE.loading=true;
+  try{
+    const r=await fetch(`${FS_URL}/${c}?key=${FS_KEY}`);
+    if(r.status===404){SHARE_STATE={code:c,members:[],err:'notfound',loading:false};return SHARE_STATE;}
+    if(!r.ok){SHARE_STATE={code:c,members:[],err:'net',loading:false};return SHARE_STATE;}
+    const j=await r.json();
+    const mf=(((j.fields||{}).members||{}).mapValue||{}).fields||{};
+    const members=[];
+    for(const k in mf){try{const v=JSON.parse(mf[k].stringValue);v.mid=k;members.push(v);}catch(e){}}
+    members.sort((a,b)=>(b.juz||[]).length-(a.juz||[]).length);
+    SHARE_STATE={code:c,members,err:null,loading:false};
+  }catch(e){SHARE_STATE={code:c,members:SHARE_STATE.members||[],err:'net',loading:false};}
+  return SHARE_STATE;
+}
+function shareHtml(){
+  const s=cfg.share;
+  if(!s){
+    return `<div class="hint" style="margin:0 0 8px">كل واحد يعمل ختمة ويبعت الكود للتاني — وتشوفوا تقدّم بعض لحظة بلحظة.</div>
+      <input type="text" id="shareName" placeholder="اسمك اللي هيظهر لصاحبك" value="${esc(cfg.myName||'')}">
+      <button class="btn btn-primary btn-block btn-sm" id="shareCreate" style="margin-top:8px">اعمل ختمة وشارك الكود</button>
+      <div style="display:flex;gap:8px;margin-top:14px">
+        <input type="text" id="joinCode" placeholder="اكتب كود الختمة" maxlength="6" style="text-transform:uppercase">
+        <button class="btn btn-ghost btn-sm" id="shareJoin">انضم</button>
+      </div>
+      <div class="hint" id="shareMsg" style="margin-top:8px"></div>`;
+  }
+  const others=(SHARE_STATE.members||[]).filter(m=>m.mid!==myMid());
+  const rows=(SHARE_STATE.members||[]).map(m=>{
+    const n=(m.juz||[]).length;const pct=Math.round(n/30*100);
+    const me=m.mid===myMid();
+    return `<div style="margin-top:10px">
+      <div style="display:flex;justify-content:space-between;font-size:14px">
+        <span>${esc(m.name||'أنا')}${me?' (انت)':''}</span><span>${ard(n)} / ٣٠ جزء</span></div>
+      <div class="bar" style="margin-top:6px"><i style="width:${pct}%"></i></div></div>`;
+  }).join('');
+  let state='';
+  if(SHARE_STATE.err==='notfound')state='<div class="hint" style="color:#b3261e">الكود مش موجود على السيرفر — اتأكد من الكود.</div>';
+  else if(SHARE_STATE.err==='net')state='<div class="hint">مش قادر أوصل للسيرفر دلوقتي — هنجرب تاني لما النت يرجع.</div>';
+  else if(SHARE_STATE.loading)state='<div class="hint">بيحدّث…</div>';
+  return `<div class="codebox"><b id="shareCode">${esc(s.code)}</b></div>
+    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+      <button class="btn btn-primary btn-sm" id="shareCopy">انسخ الكود</button>
+      <button class="btn btn-ghost btn-sm" id="shareSend">ابعت الكود</button>
+      <button class="btn btn-ghost btn-sm" id="shareRefresh">حدّث</button>
+    </div>
+    ${rows||'<div class="hint" style="margin-top:10px">لسه محدش تاني انضم. ابعت الكود للي معاك.</div>'}
+    ${state}
+    <div class="hint" style="margin-top:12px"><a href="#" id="shareLeave" style="color:#b3261e">خروج من الختمة المشتركة</a></div>`;
+}
+function wireShare(){
+  const c=$('#shareCreate');
+  if(c)c.onclick=async()=>{
+    const nm=($('#shareName')&&$('#shareName').value||'').trim()||'أنا';
+    cfg.myName=nm;cfg.share={code:randCode(6),name:nm,created:Date.now()};myMid();saveCfg();
+    renderSettings();renderHome();
+    await fsPush().catch(()=>{});
+    await fsPull().catch(()=>{});
+    renderSettings();renderHome();
+    toast('الختمة اتشاركت — الكود '+cfg.share.code);
+  };
+  const j=$('#shareJoin');
+  if(j)j.onclick=async()=>{
+    const box=$('#joinCode');const msg=$('#shareMsg');
+    const code=(box&&box.value||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+    if(code.length!==6){if(msg)msg.textContent='الكود ٦ حروف/أرقام.';return;}
+    if(msg)msg.textContent='بندوّر على الكود…';
+    const st=await fsPull(code).catch(()=>({err:'net'}));
+    if(st.err==='notfound'){if(msg)msg.textContent='الكود مش موجود — راجع صاحبك.';return;}
+    if(st.err){if(msg)msg.textContent='مش قادر أوصل للسيرفر — جرّب تاني.';return;}
+    const nm=($('#shareName')&&$('#shareName').value||'').trim()||'أنا';
+    cfg.myName=nm;cfg.share={code,name:nm,created:Date.now(),joined:true};myMid();saveCfg();
+    await fsPush().catch(()=>{});
+    await fsPull().catch(()=>{});
+    renderSettings();renderHome();
+    toast('انضميت للختمة '+code);
+  };
+  const cp=$('#shareCopy');
+  if(cp)cp.onclick=async()=>{
+    const code=cfg.share&&cfg.share.code||'';
+    try{await navigator.clipboard.writeText(code);toast('الكود اتنسخ: '+code);}
+    catch(e){toast('الكود: '+code);}
+  };
+  const sd=$('#shareSend');
+  if(sd)sd.onclick=async()=>{
+    const code=cfg.share&&cfg.share.code||'';
+    const text=`ختمة القرآن — كود الختمة: ${code}\nافتح ${location.origin}${location.pathname} ودوس الإعدادات ← الختمة المشتركة ← اكتب الكود.`;
+    if(navigator.share){try{await navigator.share({text});return;}catch(e){}}
+    try{await navigator.clipboard.writeText(text);toast('اتنسخ — ابعته لصاحبك');}catch(e){toast('الكود: '+code);}
+  };
+  const rf=$('#shareRefresh');
+  if(rf)rf.onclick=async()=>{renderSettings();await fsPull().catch(()=>{});renderSettings();renderHome();};
+  const lv=$('#shareLeave');
+  if(lv)lv.onclick=async(e)=>{
+    e.preventDefault();
+    if(!confirm('تخرج من الختمة المشتركة؟ تقدّمك عندك هيفضل.'))return;
+    cfg.share=null;saveCfg();SHARE_STATE={code:null,members:[],err:null,loading:false};
+    renderSettings();renderHome();toast('خرجت من الختمة المشتركة');
+  };
+}
+
 // ---- init ----
 async function init(){
   try{await loadStatic();}catch(e){console.warn('static load failed',e);}
@@ -611,7 +756,8 @@ async function init(){
   document.querySelectorAll('.segbtn[data-g]').forEach(b=>{b.onclick=()=>renderAdhkar(b.dataset.g);});
   renderTasbih();
   setInterval(tickCountdown,1000);
-  setInterval(()=>{computeTimes();renderHome();scheduleNotifications();},60000);
+  setInterval(()=>{computeTimes();renderHome();scheduleNotifications();if(cfg.share)fsPull().then(()=>renderHome()).catch(()=>{});},60000);
+  if(cfg.share)fsPull().then(()=>{renderHome();}).catch(()=>{});
   document.addEventListener('visibilitychange',()=>{
     if(!document.hidden){computeTimes();renderHome();scheduleNotifications();}
   });
