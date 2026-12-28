@@ -417,9 +417,12 @@ async function init(){
     if(!document.hidden){computeTimes();renderHome();scheduleNotifications();}
   });
   if('serviceWorker' in navigator){
-    navigator.serviceWorker.register('sw.js').then(()=>{
-      if(navigator.serviceWorker.controller)document.documentElement.setAttribute('data-sw','controlled');
-    }).catch(()=>{});
+    navigator.serviceWorker.register('sw.js').then(reg=>{
+      document.documentElement.setAttribute('data-sw', navigator.serviceWorker.controller?'controlled':'registered');
+      if(reg&&reg.installing)reg.installing.addEventListener('statechange',e=>{
+        if(e.target.state==='activated')document.documentElement.setAttribute('data-sw','activated');
+      });
+    }).catch(e=>document.documentElement.setAttribute('data-sw','err:'+(e&&e.name||'x')));
     navigator.serviceWorker.addEventListener('controllerchange',()=>document.documentElement.setAttribute('data-sw','controlled'));
   }
   if(!cfg.locSet)showLocSetup();
