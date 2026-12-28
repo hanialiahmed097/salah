@@ -1,4 +1,4 @@
-const V='salah-v1.0.4';
+const V='salah-v1.0.5';
 const CORE=['./','index.html','styles.css','fonts.css','app.js','adhan.umd.min.js','manifest.webmanifest',
  'data/parts.json','data/surahs.json','data/duas.json','icons/icon-192.png','icons/icon-512.png'];
 const JUZ=Array.from({length:30},(_,i)=>`data/juz/${String(i+1).padStart(2,'0')}.json`);
