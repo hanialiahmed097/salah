@@ -1,5 +1,5 @@
-const V='salah-v1.1.1';
-const CORE=['./','index.html','styles.css?v=1.1.1','fonts.css','app.js?v=1.1.1','styles.css','app.js','adhan.umd.min.js','manifest.webmanifest',
+const V='salah-v1.1.2';
+const CORE=['./','index.html','styles.css?v=1.1.1','fonts.css','app.js?v=1.1.2','styles.css','app.js','adhan.umd.min.js','manifest.webmanifest',
  'data/parts.json','data/surahs.json','data/duas.json','data/adhan.json','data/adhkar.json','icons/icon-192.png','icons/icon-512.png'];
 const JUZ=Array.from({length:30},(_,i)=>`data/juz/${String(i+1).padStart(2,'0')}.json`);
 const FONT=['fonts/sch-0.woff2','fonts/sch-1.woff2','fonts/sch-2.woff2'];
