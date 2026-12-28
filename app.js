@@ -30,7 +30,7 @@ function fmtTimeAr(d){return fmtTime(d);}
 
 function loadCfg(){
   const def={city:{n:'الغردقة',lat:27.2579,lng:33.8116},gps:false,locSet:false,method:'Egyptian',
-    adhan:{on:true,sheikh:'',file:'audio/adhan.mp3'},khatmaStart:todayISO(),notify:false,lastNotified:{}};
+    adhan:{on:true,sheikhId:'alafasy',file:'audio/adhan-alafasy.mp3',fajrOn:true,fajrFile:'audio/adhan-fajr.mp3'},khatmaStart:todayISO(),notify:false,lastNotified:{}};
   try{const s=JSON.parse(localStorage.getItem(CFG_KEY)||'{}');return Object.assign({},def,s,{adhan:Object.assign({},def.adhan,s.adhan||{})});}
   catch(e){return def;}
 }
@@ -76,14 +76,15 @@ function portionFor(day,idx){
   const juz=((day-1)%30)+1;
   return {juz,idx,day,cycle:Math.floor((day-1)/30)+1};
 }
-let PARTS=null, SURAHS=null, DUAS=null;
+let PARTS=null, SURAHS=null, DUAS=null, ADHAN_LIST=[];
 async function loadStatic(){
-  const [p,s,d]=await Promise.all([
+  const [p,s,d,a]=await Promise.all([
     fetch('data/parts.json').then(r=>r.json()),
     fetch('data/surahs.json').then(r=>r.json()),
-    fetch('data/duas.json').then(r=>r.json())
+    fetch('data/duas.json').then(r=>r.json()),
+    fetch('data/adhan.json').then(r=>r.json()).catch(()=>[])
   ]);
-  PARTS=p;SURAHS=s;DUAS=d;
+  PARTS=p;SURAHS=s;DUAS=d;ADHAN_LIST=Array.isArray(a)?a:[];
 }
 function surahName(n){return (SURAHS&&SURAHS[n-1]&&SURAHS[n-1].name)||('سورة '+n);}
 const juzCache={};
@@ -265,8 +266,20 @@ function renderSettings(){
     <select id="methSel">${meth}</select>
   </div>
   <div class="switch">
-    <div><div class="st">الأذان صوت</div><div class="sd">${cfg.adhan.sheikh?('الشيخ: '+cfg.adhan.sheikh):'لسه محتاجين اسم الشيخ وملف الصوت'}</div></div>
+    <div><div class="st">الأذان صوت</div><div class="sd">${adhanName()?('الشيخ: '+adhanName()):(ADHAN_LIST.length?'اختار الشيخ تحت':'لسه مفيش ملفات أذان مركّبة')}</div></div>
     <label class="toggle"><input type="checkbox" id="adhanOn" ${cfg.adhan.on?'checked':''}><i></i></label>
+  </div>
+  <div class="switch">
+    <div><div class="st">أذان مختلف للفجر</div><div class="sd">فيه «الصلاة خير من النوم»</div></div>
+    <label class="toggle"><input type="checkbox" id="fajrOn" ${cfg.adhan.fajrOn?'checked':''}><i></i></label>
+  </div>
+  <div class="field" style="margin-top:12px">
+    <label>الشيخ</label>
+    <div id="sheikhList">${ADHAN_LIST.length?ADHAN_LIST.map(s=>`
+      <label class="srow"><input type="radio" name="sheikh" value="${s.id}" ${cfg.adhan.sheikhId===s.id?'checked':''}>
+        <span class="sname">${s.name}</span><span class="sdur">${s.dur||''}</span>
+        <button type="button" class="btn btn-ghost btn-sm prev" data-file="${s.file}">سمّع</button></label>`).join(''):'<div class="hint">هيتركّبوا قريب</div>'}
+    </div>
   </div>
   <div class="switch">
     <div><div class="st">إشعار الصلاة</div><div class="sd">${nstat}</div></div>
@@ -293,6 +306,13 @@ function renderSettings(){
   };
   $('#methSel').onchange=e=>{cfg.method=e.target.value;saveCfg();computeTimes();renderHome();};
   $('#adhanOn').onchange=e=>{cfg.adhan.on=e.target.checked;saveCfg();};
+  const fo=$('#fajrOn'); if(fo)fo.onchange=e=>{cfg.adhan.fajrOn=e.target.checked;saveCfg();};
+  document.querySelectorAll('input[name=sheikh]').forEach(r=>{
+    r.onchange=()=>{cfg.adhan.sheikhId=r.value;saveCfg();renderSettings();toast('اتحفظ: '+adhanName());};
+  });
+  document.querySelectorAll('.prev').forEach(b=>{
+    b.onclick=()=>{playAdhan(b.dataset.file);};
+  });
   $('#notifyBtn').onclick=()=>askNotify();
   $('#kstart').onchange=e=>{if(e.target.value){cfg.khatmaStart=e.target.value;saveCfg();renderHome();}};
   $('#startToday').onclick=()=>{cfg.khatmaStart=todayISO();saveCfg();renderHome();renderSettings();toast('الختمة بتبدأ من النهاردة');};
@@ -330,15 +350,15 @@ function scheduleNotifications(){
   if(typeof Notification==='undefined'||Notification.permission!=='granted')return;
   const now=Date.now();
   const list=[];
-  PRAYERS.forEach(p=>{const t=times[p.k];if(t.getTime()>now)list.push({name:p.n,at:t});});
+  PRAYERS.forEach(p=>{const t=times[p.k];if(t.getTime()>now)list.push({name:p.n,at:t,key:p.k});});
   const tom=new Date(now+86400000);tom.setHours(4,0,0,0);
-  list.push({name:'فجر الغد',at:times.tomorrowFajr});
+  list.push({name:'فجر الغد',at:times.tomorrowFajr,key:'fajr'});
   list.forEach(item=>{
     const ms=item.at.getTime()-Date.now();
     if(ms>0&&ms<26*3600000){
       notifTimers.push(setTimeout(()=>{
         notifyNow('أذان '+item.name,fmtTimeAr(item.at)+' — '+cfg.city.n);
-        playAdhan();
+        playAdhan(null,item.key);
         cfg.lastNotified[item.name]=Date.now();saveCfg();
         renderHome();
       },ms));
@@ -347,14 +367,26 @@ function scheduleNotifications(){
 }
 let ADHAN_OK=false;
 async function checkAdhan(){
-  try{const r=await fetch(cfg.adhan.file,{method:'HEAD'});ADHAN_OK=r.ok;}catch(e){ADHAN_OK=false;}
+  try{const r=await fetch(adhanFile(),{method:'HEAD'});ADHAN_OK=r.ok;}catch(e){ADHAN_OK=false;}
   return ADHAN_OK;
 }
-async function playAdhan(){
+function adhanFile(){
+  const s=ADHAN_LIST.find(x=>x.id===cfg.adhan.sheikhId);
+  return (s&&s.file)||cfg.adhan.file;
+}
+function adhanName(){
+  const s=ADHAN_LIST.find(x=>x.id===cfg.adhan.sheikhId);
+  return s?s.name:'';
+}
+async function playAdhan(file,prayerKey){
   if(!cfg.adhan.on)return;
+  let f=file;
+  if(!f){
+    f=(prayerKey==='fajr'&&cfg.adhan.fajrOn)?cfg.adhan.fajrFile:adhanFile();
+  }
   const a=$('#adhanAudio');
-  if(!a.src)a.src=cfg.adhan.file;
-  try{await a.play();}catch(e){/* no audio file yet */}
+  a.src=f;
+  try{await a.play();}catch(e){}
 }
 // ---- gps ----
 function askGPS(){
