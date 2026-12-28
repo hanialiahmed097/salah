@@ -41,7 +41,7 @@ function fmtTimeAr(d){return fmtTime(d);}
 
 function loadCfg(){
   const def={city:{n:'الغردقة',lat:27.2579,lng:33.8116},gps:false,locSet:false,method:'Egyptian',
-    adhan:{on:true,sheikhId:'alafasy',file:'audio/adhan-alafasy.mp3',fajrOn:true,fajrFile:'audio/adhan-fajr.mp3'},preAdhan:{on:true,min:10},khatmaStart:todayISO(),notify:false,lastNotified:{}};
+    adhan:{on:true,sheikhId:'alafasy',file:'audio/adhan-alafasy.mp3',fajrOn:true,fajrFile:'audio/adhan-fajr.mp3',announce:true},preAdhan:{on:true,min:10},khatmaStart:todayISO(),notify:false,lastNotified:{}};
   try{const s=JSON.parse(localStorage.getItem(CFG_KEY)||'{}');return Object.assign({},def,s,{adhan:Object.assign({},def.adhan,s.adhan||{})});}
   catch(e){return def;}
 }
@@ -283,6 +283,10 @@ function renderSettings(){
     <div><div class="st">الأذان صوت</div><div class="sd">${adhanName()?('الشيخ: '+adhanName()):(ADHAN_LIST.length?'اختار الشيخ تحت':'لسه مفيش ملفات أذان مركّبة')}</div></div>
     <label class="toggle"><input type="checkbox" id="adhanOn" ${cfg.adhan.on?'checked':''}><i></i></label>
   </div>
+  <div class="switch">
+    <div><div class="st">إعلان قبل الأذان</div><div class="sd">«حان الآن موعد أذان …» وبعده الأذان على طول</div></div>
+    <label class="toggle"><input type="checkbox" id="annOn" ${cfg.adhan.announce!==false?'checked':''}><i></i></label>
+  </div>
   <div class="field" style="margin-top:12px">
     <label>الشيخ</label>
     <div class="hint" style="margin:0 0 8px">أذان الفجر دايماً بنسخة «الصلاة خير من النوم»؛ باقي الصلوات بالشيخ اللي تختاره.</div>
@@ -330,6 +334,7 @@ function renderSettings(){
   };
   $('#methSel').onchange=e=>{cfg.method=e.target.value;saveCfg();computeTimes();renderHome();};
   $('#adhanOn').onchange=e=>{cfg.adhan.on=e.target.checked;saveCfg();};
+  const an=$('#annOn'); if(an)an.onchange=e=>{cfg.adhan.announce=e.target.checked;saveCfg();};
   document.querySelectorAll('input[name=sheikh]').forEach(r=>{
     r.onchange=()=>{cfg.adhan.sheikhId=r.value;saveCfg();renderSettings();toast('اتحفظ: '+adhanName());};
   });
@@ -533,12 +538,15 @@ function adhanName(){
 }
 async function playAdhan(file,prayerKey){
   if(!cfg.adhan.on)return;
-  let f=file;
-  if(!f){
-    f=(prayerKey==='fajr')?cfg.adhan.fajrFile:adhanFile();
-  }
   const a=$('#adhanAudio');
-  a.src=f;
+  const main=file||((prayerKey==='fajr')?cfg.adhan.fajrFile:adhanFile());
+  const intro=(cfg.adhan.announce!==false&&prayerKey)?`audio/intro-${prayerKey}.mp3`:null;
+  if(intro){
+    a.onended=()=>{a.onended=null;a.src=main;a.play().catch(()=>{});};
+    a.src=intro;
+    try{await a.play();return;}catch(e){a.onended=null;}
+  }
+  a.src=main;
   try{await a.play();}catch(e){}
 }
 // ---- gps ----
