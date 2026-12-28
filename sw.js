@@ -1,6 +1,6 @@
-const V='salah-v1.0.5';
+const V='salah-v1.0.7';
 const CORE=['./','index.html','styles.css','fonts.css','app.js','adhan.umd.min.js','manifest.webmanifest',
- 'data/parts.json','data/surahs.json','data/duas.json','icons/icon-192.png','icons/icon-512.png'];
+ 'data/parts.json','data/surahs.json','data/duas.json','data/adhan.json','data/adhkar.json','icons/icon-192.png','icons/icon-512.png'];
 const JUZ=Array.from({length:30},(_,i)=>`data/juz/${String(i+1).padStart(2,'0')}.json`);
 const FONT=['fonts/sch-0.woff2','fonts/sch-1.woff2','fonts/sch-2.woff2'];
 self.addEventListener('install',e=>{
