@@ -427,7 +427,7 @@ async function init(){
   }
   if(!cfg.locSet)showLocSetup();
   const g=(location.hash||'').match(/^#geo=(-?[\d.]+),(-?[\d.]+)$/);
-  if(g){cfg.gps=true;cfg.locSet=true;cfg.city={n:'موقعي',lat:+g[1],lng:+g[2]};computeTimes();renderHome();const ls=$('#locSheet');if(ls)ls.hidden=true;}
+  if(g){cfg.gps=true;cfg.locSet=true;cfg.city={n:'موقعي',lat:+g[1],lng:+g[2]};saveCfg();computeTimes();renderHome();const ls=$('#locSheet');if(ls)ls.hidden=true;}
   const m=(location.hash||'').match(/^#prayer(\d)$/);
   if(m)setTimeout(()=>openPrayer(Number(m[1])),350);
   if(location.hash==='#settings'){const ls=$('#locSheet');if(ls)ls.hidden=true;renderSettings();$('#settingsSheet').hidden=false;}
