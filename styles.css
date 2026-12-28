@@ -115,3 +115,9 @@ select,input[type=date],input[type=text]{width:100%;padding:12px;border-radius:1
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
 
 #locSheet{z-index:70}
+
+.srow{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:#fff;margin-bottom:8px}
+.srow input[type=radio]{width:18px;height:18px;accent-color:#1f9d6b;flex:0 0 auto}
+.srow .sname{flex:1;font-size:14px;font-weight:600;margin-inline-end:10px}
+.srow .sdur{font-size:11.5px;color:var(--ink-soft);margin-inline-end:8px;white-space:nowrap}
+.srow .prev{margin-inline-start:4px}
