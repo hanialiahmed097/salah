@@ -20,6 +20,17 @@ const AR_D='٠١٢٣٤٥٦٧٨٩';
 const ard=s=>String(s);
 const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const todayISO=()=>iso(new Date());
+const isoToDmy=s=>{if(!s)return '';const [y,m,d]=s.split('-');return `${d}/${m}/${y}`;};
+function dmyToIso(t){
+  const m=String(t||'').trim().match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+  if(!m)return null;
+  let [_,d,mo,y]=m; if(y.length===2)y='20'+y;
+  const dd=+d,mm=+mo,yy=+y;
+  if(mm<1||mm>12||dd<1||dd>31)return null;
+  const dt=new Date(yy,mm-1,dd);
+  if(dt.getFullYear()!==yy||dt.getMonth()!==mm-1||dt.getDate()!==dd)return null;
+  return iso(dt);
+}
 function daysBetween(a,b){const [y1,m1,d1]=a.split('-').map(Number),[y2,m2,d2]=b.split('-').map(Number);
   return Math.round((Date.UTC(y2,m2-1,d2)-Date.UTC(y1,m1-1,d1))/86400000);}
 function addDays(isoStr,n){const [y,m,d]=isoStr.split('-').map(Number);const dt=new Date(Date.UTC(y,m-1,d+n));
@@ -281,14 +292,17 @@ function renderSettings(){
         <button type="button" class="btn btn-ghost btn-sm prev" data-file="${s.file}">سمّع</button></label>`).join(''):'<div class="hint">هيتركّبوا قريب</div>'}
     </div>
   </div>
-  <div class="switch">
-    <div><div class="st">إشعار الصلاة</div><div class="sd">${nstat}</div></div>
-    <button class="btn btn-ghost btn-sm" id="notifyBtn">${Notification&&Notification.permission==='granted'?'مفعّل':'فعّل'}</button>
+  <div class="field" style="margin-top:16px">
+    <label>إشعار الصلاة</label>
+    <div class="hint" style="margin:0 0 8px">${nstat}</div>
+    ${(typeof Notification!=='undefined'&&Notification.permission==='granted')
+      ? '<div class="okline">الإشعارات مفعّلة ✓</div>'
+      : '<button class="btn btn-primary btn-block" id="notifyBtn">فعّل الإشعارات</button>'}
   </div>
   <div class="field" style="margin-top:16px">
     <label>بداية الختمة</label>
-    <input type="date" id="kstart" value="${cfg.khatmaStart}">
-    <div class="hint">٣٠ جزء على ٣٠ يوم، جزء كل يوم مقسوم على الصلوات الخمس.</div>
+    <input type="text" id="kstart" inputmode="numeric" placeholder="يوم/شهر/سنة" value="${isoToDmy(cfg.khatmaStart)}">
+    <div class="hint">${hijriLabel(new Date(cfg.khatmaStart+'T12:00:00'))} · ٣٠ جزء على ٣٠ يوم، جزء كل يوم مقسوم على الصلوات الخمس.</div>
     <div style="display:flex;gap:8px;margin-top:8px">
       <button class="btn btn-ghost btn-sm" id="startToday">ابدأ من النهاردة</button>
       <button class="btn btn-ghost btn-sm" id="startRamadan">ابدأ من أول رمضان</button>
@@ -313,8 +327,12 @@ function renderSettings(){
   document.querySelectorAll('.prev').forEach(b=>{
     b.onclick=()=>{playAdhan(b.dataset.file);};
   });
-  $('#notifyBtn').onclick=()=>askNotify();
-  $('#kstart').onchange=e=>{if(e.target.value){cfg.khatmaStart=e.target.value;saveCfg();renderHome();}};
+  const nb=$('#notifyBtn'); if(nb)nb.onclick=()=>askNotify();
+  $('#kstart').onchange=e=>{
+    const v=dmyToIso(e.target.value);
+    if(!v){toast('اكتب التاريخ كده: 28/12/2026');e.target.value=isoToDmy(cfg.khatmaStart);return;}
+    cfg.khatmaStart=v;saveCfg();renderHome();renderSettings();toast('بداية الختمة: '+isoToDmy(v));
+  };
   $('#startToday').onclick=()=>{cfg.khatmaStart=todayISO();saveCfg();renderHome();renderSettings();toast('الختمة بتبدأ من النهاردة');};
   $('#startRamadan').onclick=()=>{cfg.khatmaStart=nextRamadanStart();saveCfg();renderHome();renderSettings();toast('الختمة بتبدأ أول رمضان');};
   $('#resetRead').onclick=()=>{if(confirm('تمسح كل علامات القراءة؟')){saveRead({});renderHome();toast('اتمسحت');}};
