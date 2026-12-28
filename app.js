@@ -303,7 +303,7 @@ function renderSettings(){
       <label class="toggle"><input type="checkbox" id="preOn" ${cfg.preAdhan.on?'checked':''}><i></i></label>
     </div>
     <div class="segbtns">
-      ${[5,10,15].map(m=>`<button class="segbtn ${cfg.preAdhan.min===m?'active':''}" data-pre="${m}">${m===5?'٥':m===10?'١٠':'١٥'} دقايق</button>`).join('')}
+      ${[5,10,15].map(m=>`<button class="segbtn ${cfg.preAdhan.min===m?'active':''}" data-pre="${m}">${m} دقايق</button>`).join('')}
     </div>
   </div>
   <div class="field" style="margin-top:16px">
