@@ -113,3 +113,5 @@ select,input[type=date],input[type=text]{width:100%;padding:12px;border-radius:1
 .toast{position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:#0b3b2e;color:#faf6ec;padding:10px 16px;border-radius:999px;font-size:13px;z-index:80;box-shadow:var(--shadow)}
 
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+
+#locSheet{z-index:70}
