@@ -29,7 +29,7 @@ function period(d){return d.getHours()<12?'ص':'م';}
 function fmtTimeAr(d){return fmtTime(d);}
 
 function loadCfg(){
-  const def={city:{n:'الغردقة',lat:27.2579,lng:33.8116},gps:true,method:'Egyptian',
+  const def={city:{n:'الغردقة',lat:27.2579,lng:33.8116},gps:false,locSet:false,method:'Egyptian',
     adhan:{on:true,sheikh:'',file:'audio/adhan.mp3'},khatmaStart:todayISO(),notify:false,lastNotified:{}};
   try{const s=JSON.parse(localStorage.getItem(CFG_KEY)||'{}');return Object.assign({},def,s,{adhan:Object.assign({},def.adhan,s.adhan||{})});}
   catch(e){return def;}
@@ -254,9 +254,10 @@ function renderSettings(){
   const nstat=(typeof Notification!=='undefined')?(Notification.permission==='granted'?'مفعّل':Notification.permission==='denied'?'مرفوض من المتصفح':'مش مفعّل'):'المتصفح مش بيدعم';
   $('#stBody').innerHTML=`
   <div class="field">
-    <label>المدينة</label>
-    <select id="citySel"><option value="__gps" ${cfg.gps?'selected':''}>📍 موقعي الحالي (GPS)</option>${opts}</select>
-    <div class="hint">المواقيت بتتحسب على إحداثيات المدينة، بطريقة الهيئة المصرية افتراضياً.</div>
+    <label>الموقع المحفوظ</label>
+    <div class="hint" style="margin:0 0 8px">${cfg.gps?('إحداثيات موقعك: '+cfg.city.lat+', '+cfg.city.lng):('المدينة: '+cfg.city.n+' ('+cfg.city.lat+', '+cfg.city.lng+')')}</div>
+    <select id="citySel"><option value="__gps" ${cfg.gps?'selected':''}>تحديث موقعي (GPS)</option>${opts}</select>
+    <div class="hint">الموقع بيتحفظ مرة واحدة، والمواقيت بتتحسب من الإحداثيات المحفوظة من غير نت.</div>
   </div>
   <div class="field">
     <label>طريقة الحساب</label>
@@ -285,8 +286,8 @@ function renderSettings(){
   </div>
   <div class="note">الأدعية من المأثور، ومصادرها مكتوبة تحت كل دعاء. النص القرآني من مصحف عثماني (حفص).</div>`;
   $('#citySel').onchange=e=>{
-    if(e.target.value==='__gps'){cfg.gps=true;askGPS();}
-    else{cfg.gps=false;const c=CITIES.find(x=>x.n===e.target.value);cfg.city={n:c.n,lat:c.lat,lng:c.lng};}
+    if(e.target.value==='__gps'){askGPS();}
+    else{cfg.gps=false;cfg.locSet=true;const c=CITIES.find(x=>x.n===e.target.value);cfg.city={n:c.n,lat:c.lat,lng:c.lng};}
     saveCfg();computeTimes();renderHome();renderSettings();
   };
   $('#methSel').onchange=e=>{cfg.method=e.target.value;saveCfg();computeTimes();renderHome();};
@@ -356,11 +357,32 @@ async function playAdhan(){
 }
 // ---- gps ----
 function askGPS(){
-  if(!navigator.geolocation){toast('المتصفح مش بيدعم الموقع');return;}
+  if(!navigator.geolocation){toast('المتصفح مش بيدعم الموقع — اختار مدينتك');return;}
+  toast('بنجيب موقعك…');
   navigator.geolocation.getCurrentPosition(pos=>{
-    cfg.gps=true;cfg.city={n:'موقعي الحالي',lat:+pos.coords.latitude.toFixed(4),lng:+pos.coords.longitude.toFixed(4)};
-    saveCfg();computeTimes();renderHome();renderSettings();toast('تم تحديد موقعك');
-  },err=>{toast('مقدرتش أجيب موقعك — اخترت المدينة يدوي');cfg.gps=false;saveCfg();renderSettings();},{timeout:8000,maximumAge:600000});
+    cfg.gps=true;cfg.locSet=true;
+    cfg.city={n:'موقعي',lat:+pos.coords.latitude.toFixed(4),lng:+pos.coords.longitude.toFixed(4)};
+    saveCfg();computeTimes();renderHome();
+    const ls=$('#locSheet'); if(ls)ls.hidden=true;
+    renderSettings();toast('اتحفظ موقعك — مش هنسألك تاني');
+  },err=>{
+    toast('مقدرتش أجيب موقعك — اختار مدينتك من القايمة');
+    const ls=$('#locSheet'); if(ls)ls.hidden=false;
+  },{timeout:12000,maximumAge:0,enableHighAccuracy:false});
+}
+function showLocSetup(){
+  const sel=$('#cityPick');
+  if(sel&&!sel.options.length){
+    sel.innerHTML=CITIES.map(c=>`<option value="${c.n}">${c.n}</option>`).join('');
+  }
+  $('#locSheet').hidden=false;
+  $('#useGpsBtn').onclick=()=>askGPS();
+  $('#saveCityBtn').onclick=()=>{
+    const c=CITIES.find(x=>x.n===$('#cityPick').value)||CITIES[0];
+    cfg.gps=false;cfg.locSet=true;cfg.city={n:c.n,lat:c.lat,lng:c.lng};
+    saveCfg();computeTimes();renderHome();$('#locSheet').hidden=true;renderSettings();
+    toast('اتحفظت '+c.n);
+  };
 }
 // ---- ui helpers ----
 function toast(msg){
@@ -400,19 +422,11 @@ async function init(){
     }).catch(()=>{});
     navigator.serviceWorker.addEventListener('controllerchange',()=>document.documentElement.setAttribute('data-sw','controlled'));
   }
-  try{
-    if(navigator.geolocation && (!navigator.permissions||true)){
-      if(navigator.permissions){
-        navigator.permissions.query({name:'geolocation'}).then(s=>{
-          if(s.state!=='denied')askGPS();
-        }).catch(()=>askGPS());
-      } else askGPS();
-    }
-  }catch(e){}
+  if(!cfg.locSet)showLocSetup();
   const g=(location.hash||'').match(/^#geo=(-?[\d.]+),(-?[\d.]+)$/);
-  if(g){cfg.gps=true;cfg.city={n:'موقعي الحالي',lat:+g[1],lng:+g[2]};computeTimes();renderHome();}
+  if(g){cfg.gps=true;cfg.locSet=true;cfg.city={n:'موقعي',lat:+g[1],lng:+g[2]};computeTimes();renderHome();const ls=$('#locSheet');if(ls)ls.hidden=true;}
   const m=(location.hash||'').match(/^#prayer(\d)$/);
   if(m)setTimeout(()=>openPrayer(Number(m[1])),350);
-  if(location.hash==='#settings'){renderSettings();$('#settingsSheet').hidden=false;}
+  if(location.hash==='#settings'){const ls=$('#locSheet');if(ls)ls.hidden=true;renderSettings();$('#settingsSheet').hidden=false;}
 }
 init();
