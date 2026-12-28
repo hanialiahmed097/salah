@@ -755,15 +755,16 @@ function nativeSchedule(){
       const pt=new adhan.PrayerTimes(c,d,p);
       PRAYERS.forEach(pr=>{
         const t=pt[pr.k]; if(!t||!(t instanceof Date))return;
-        if(t.getTime()>now+60000)out.push({t:t.getTime(),title:'أذان '+pr.n,body:fmtTime(t)+' — '+cfg.city.n,pre:false});
+        if(t.getTime()>now+60000)out.push({t:t.getTime(),title:'أذان '+pr.n,body:fmtTime(t)+' — '+cfg.city.n,pre:false,key:pr.k});
         if(cfg.preAdhan&&cfg.preAdhan.on){
           const pre=new Date(t.getTime()-cfg.preAdhan.min*60000);
-          if(pre.getTime()>now+60000)out.push({t:pre.getTime(),title:'فاضل '+cfg.preAdhan.min+' دقايق على أذان '+pr.n,body:fmtTime(t)+' — '+cfg.city.n,pre:true});
+          if(pre.getTime()>now+60000)out.push({t:pre.getTime(),title:'فاضل '+cfg.preAdhan.min+' دقايق على أذان '+pr.n,body:fmtTime(t)+' — '+cfg.city.n,pre:true,key:pr.k});
         }
       });
     }
     out.sort((a,b)=>a.t-b.t);
     window.Android.setSchedule(JSON.stringify(out.slice(0,180)));
+    if(window.Android.prefetch)window.Android.prefetch();
   }catch(e){}
 }
 
