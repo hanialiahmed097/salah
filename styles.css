@@ -121,3 +121,5 @@ select,input[type=date],input[type=text]{width:100%;padding:12px;border-radius:1
 .srow .sname{flex:1;font-size:14px;font-weight:600;margin-inline-end:10px}
 .srow .sdur{font-size:11.5px;color:var(--ink-soft);margin-inline-end:8px;white-space:nowrap}
 .srow .prev{margin-inline-start:4px}
+
+.okline{background:rgba(31,157,107,.12);color:#157a53;font-weight:700;font-size:13.5px;padding:11px 14px;border-radius:13px;text-align:center}
