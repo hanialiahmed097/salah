@@ -17,20 +17,19 @@ const METHODS=[['Egyptian','الهيئة المصرية العامة للمسا�
 const $=s=>document.querySelector(s);
 const pad=n=>String(n).padStart(2,'0');
 const AR_D='٠١٢٣٤٥٦٧٨٩';
-const ard=s=>String(s).replace(/[0-9]/g,d=>AR_D[+d]);
+const ard=s=>String(s);
 const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const todayISO=()=>iso(new Date());
 function daysBetween(a,b){const [y1,m1,d1]=a.split('-').map(Number),[y2,m2,d2]=b.split('-').map(Number);
   return Math.round((Date.UTC(y2,m2-1,d2)-Date.UTC(y1,m1-1,d1))/86400000);}
 function addDays(isoStr,n){const [y,m,d]=isoStr.split('-').map(Number);const dt=new Date(Date.UTC(y,m-1,d+n));
   return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth()+1)}-${pad(dt.getUTCDate())}`;}
-function fmtTime(d){let h=d.getHours(),m=d.getMinutes();const am=h<12;
-  let hh=h%12;if(hh===0)hh=12;return ard(`${hh}:${pad(m)}`);}
+function fmtTime(d){return `${pad(d.getHours())}:${pad(d.getMinutes())}`;}
 function period(d){return d.getHours()<12?'ص':'م';}
-function fmtTimeAr(d){return `${fmtTime(d)} ${period(d)}`;}
+function fmtTimeAr(d){return fmtTime(d);}
 
 function loadCfg(){
-  const def={city:{n:'الغردقة',lat:27.2579,lng:33.8116},gps:false,method:'Egyptian',
+  const def={city:{n:'الغردقة',lat:27.2579,lng:33.8116},gps:true,method:'Egyptian',
     adhan:{on:true,sheikh:'',file:'audio/adhan.mp3'},khatmaStart:todayISO(),notify:false,lastNotified:{}};
   try{const s=JSON.parse(localStorage.getItem(CFG_KEY)||'{}');return Object.assign({},def,s,{adhan:Object.assign({},def.adhan,s.adhan||{})});}
   catch(e){return def;}
@@ -56,6 +55,7 @@ function computeTimes(){
   const c=new adhan.Coordinates(cfg.city.lat,cfg.city.lng);
   const p=adhan.CalculationMethod[cfg.method]?adhan.CalculationMethod[cfg.method]():adhan.CalculationMethod.Egyptian();
   p.madhab=adhan.Madhab.Shafi;
+  if(p.adjustments)p.adjustments.dhuhr=-1;
   const now=new Date();
   const pt=new adhan.PrayerTimes(c,now,p);
   times={fajr:pt.fajr,dhuhr:pt.dhuhr,asr:pt.asr,maghrib:pt.maghrib,isha:pt.isha,sunrise:pt.sunrise};
@@ -94,6 +94,11 @@ async function getJuz(n){
 }
 function readKey(day,idx){return `${cfg.khatmaStart}|${day}|${idx}`;}
 function isRead(day,idx){return !!loadRead()[readKey(day,idx)];}
+function juzDoneCount(){
+  const r=loadRead();const pre=cfg.khatmaStart+'|';let n=0;
+  for(let d=1;d<=30;d++){let all=true;for(let i=0;i<5;i++){if(!r[pre+d+'|'+i]){all=false;break;}}if(all)n++;}
+  return n;
+}
 function readCount(){const r=loadRead();const pre=cfg.khatmaStart+'|';let c=0;for(const k in r){if(k.startsWith(pre))c++;}return c;}
 
 // ---- render ----
@@ -101,7 +106,7 @@ function renderHome(){
   const now=new Date();
   $('#hijri').textContent=hijriLabel(now);
   $('#locLabel').innerHTML='<svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:currentColor;vertical-align:-1px;margin-inline-end:4px"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>'+cfg.city.n;
-  $('#gregDate').textContent=new Intl.DateTimeFormat('ar-EG',{weekday:'long',day:'numeric',month:'long'}).format(now);
+  $('#gregDate').textContent=new Intl.DateTimeFormat('ar-EG-u-nu-latn',{weekday:'long',day:'numeric',month:'long'}).format(now);
   const np=nextPrayer();
   $('#nextName').textContent=np.tomorrow?('فجر الغد'):np.p.name;
   $('#nextTime').textContent=fmtTimeAr(np.at);
@@ -122,6 +127,12 @@ function renderHome(){
       <span class="ptime">${fmtTimeAr(t)}</span>`;
     row.onclick=()=>openPrayer(i);
     wrap.appendChild(row);
+    if(p.k==='fajr'){
+      const sr=document.createElement('div');
+      sr.className='prow sunrise';
+      sr.innerHTML=`<span class="pdot"></span><span class="pname" style="font-weight:600;color:#5c6b63">الشروق</span><span class="pinfo"></span><span class="ptime" style="color:#8a6420">${fmtTime(times.sunrise)}</span>`;
+      wrap.appendChild(sr);
+    }
   });
   renderKhatma();
   renderQadr(now);
@@ -151,7 +162,7 @@ function renderKhatma(){
   }
   const juz=pr.juz, cycle=pr.cycle;
   const done=readCount();
-  const totalDays=Math.min(30,day);
+  const juzDone=juzDoneCount();
   const pct=Math.min(100,Math.round(done/150*100));
   const remainingJuz=Math.max(0,30-juz+ (done%5===4?0:0));
   el.innerHTML=`<div class="card-title"><span>ختمة القرآن${cycle>1?` — الختمة ${ard(cycle)}`:''}</span><span>يوم ${ard(Math.min(day,30))} من ٣٠</span></div>
@@ -159,8 +170,8 @@ function renderKhatma(){
     <div class="bar"><i style="width:${pct}%"></i></div>
     <div class="kgrid">
       <div class="kcell"><b>${ard(pct)}%</b><span>من الختمة</span></div>
-      <div class="kcell"><b>${ard(done)}</b><span>جزء مقروء من ${ard(150)}</span></div>
-      <div class="kcell"><b>${ard(Math.max(0,30-juz))}</b><span>جزء فاضل</span></div>
+      <div class="kcell"><b>${ard(juzDone)}</b><span>جزء مقروء من 30</span></div>
+      <div class="kcell"><b>${ard(Math.max(0,30-juzDone))}</b><span>جزء فاضل</span></div>
     </div>
     <button class="btn btn-ghost btn-block btn-sm" id="goToday">اقرأ جزء النهاردة</button>`;
   const b=$('#goToday');
@@ -383,7 +394,23 @@ async function init(){
   document.addEventListener('visibilitychange',()=>{
     if(!document.hidden){computeTimes();renderHome();scheduleNotifications();}
   });
-  if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});}
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('sw.js').then(()=>{
+      if(navigator.serviceWorker.controller)document.documentElement.setAttribute('data-sw','controlled');
+    }).catch(()=>{});
+    navigator.serviceWorker.addEventListener('controllerchange',()=>document.documentElement.setAttribute('data-sw','controlled'));
+  }
+  try{
+    if(navigator.geolocation && (!navigator.permissions||true)){
+      if(navigator.permissions){
+        navigator.permissions.query({name:'geolocation'}).then(s=>{
+          if(s.state!=='denied')askGPS();
+        }).catch(()=>askGPS());
+      } else askGPS();
+    }
+  }catch(e){}
+  const g=(location.hash||'').match(/^#geo=(-?[\d.]+),(-?[\d.]+)$/);
+  if(g){cfg.gps=true;cfg.city={n:'موقعي الحالي',lat:+g[1],lng:+g[2]};computeTimes();renderHome();}
   const m=(location.hash||'').match(/^#prayer(\d)$/);
   if(m)setTimeout(()=>openPrayer(Number(m[1])),350);
   if(location.hash==='#settings'){renderSettings();$('#settingsSheet').hidden=false;}
