@@ -27,6 +27,7 @@
   </header>
 
   <main>
+    <div id="viewHome" class="view">
     <section class="hero" id="hero">
       <div class="hero-row">
         <div>
@@ -51,11 +52,49 @@
     <section class="card qadr" id="qadr" hidden></section>
 
     <section class="card ramadan" id="ramadan" hidden></section>
+    </div>
+
+    <section id="viewQibla" class="view" hidden>
+      <div class="card">
+        <div class="card-title"><span>القبلة</span><span id="qcord">—</span></div>
+        <div class="qdialwrap"><div class="qdial" id="qdial">
+          <div class="qmark n">ش</div><div class="qmark s">ج</div><div class="qmark e">ق</div><div class="qmark w">غ</div>
+          <div class="qarrow" id="qarrow"></div>
+          <div class="qcenter"><span class="kaaba"></span></div>
+        </div></div>
+        <div class="qinfo">
+          <div class="qcell"><b id="qb">—</b><span>درجة القبلة من الشمال</span></div>
+          <div class="qcell"><b id="qdist">—</b><span>كم للمسجد الحرام</span></div>
+        </div>
+        <button class="btn btn-primary btn-block" id="qenable">تشغيل البوصلة</button>
+        <div class="hint" id="qstate">القبلة محسوبة من إحداثيات موقعك المحفوظ — بتشتغل من غير نت.</div>
+      </div>
+    </section>
+
+    <section id="viewAdhkar" class="view" hidden>
+      <div class="segbtns">
+        <button class="segbtn active" data-g="morning">أذكار الصباح</button>
+        <button class="segbtn" data-g="evening">أذكار المساء</button>
+      </div>
+      <div id="adhkarList"></div>
+      <div class="card">
+        <div class="card-title"><span>عداد التسبيح</span><span id="tcycle">0</span></div>
+        <div class="tbig" id="tlabel">سُبْحَانَ اللهِ</div>
+        <div class="tcount"><b id="tcount">0</b><span id="ttarget">/ 33</span></div>
+        <button class="btn btn-primary btn-block" id="ttap">سبّح</button>
+        <div class="segbtns" style="margin-top:10px">
+          <button class="segbtn" data-t="33">33</button>
+          <button class="segbtn" data-t="100">100</button>
+          <button class="segbtn" id="treset">تصفير</button>
+        </div>
+      </div>
+    </section>
   </main>
 
   <nav class="tabs">
     <button class="tab active" data-view="home">الرئيسية</button>
-    <button class="tab" data-view="khatma">الختمة</button>
+    <button class="tab" data-view="qibla">القبلة</button>
+    <button class="tab" data-view="adhkar">الأذكار</button>
     <button class="tab" data-view="settings">الإعدادات</button>
   </nav>
 </div>
