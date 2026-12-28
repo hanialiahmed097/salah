@@ -75,6 +75,29 @@
   </div>
 </div>
 
+<!-- first-run location sheet -->
+<div class="sheet-wrap" id="locSheet" hidden>
+  <div class="sheet-backdrop"></div>
+  <div class="sheet">
+    <div class="sheet-head">
+      <div>
+        <div class="sheet-title">حدّد موقعك مرة واحدة</div>
+        <div class="sheet-sub">بعد كده المواقيت تتحسب من غير ما نسألك تاني</div>
+      </div>
+    </div>
+    <div class="sheet-body">
+      <p class="note" style="font-size:13px">التطبيق بياخد إحداثيات موقعك مرة واحدة بس ويحفظها على جهازك، وكل المواقيت بتتحسب من الإحداثيات المحفوظة — من غير نت ومن غير ما يفتح الموقع تاني.</p>
+      <button class="btn btn-primary btn-block" id="useGpsBtn">استخدم موقعي دلوقتي</button>
+      <div class="field" style="margin-top:22px">
+        <label>أو اختار مدينتك يدوي</label>
+        <select id="cityPick"></select>
+        <button class="btn btn-ghost btn-block btn-sm" id="saveCityBtn" style="margin-top:10px">احفظ المدينة</button>
+        <div class="hint">لو الموقع مش متاح خالص، المدينة كفاية والمواقيت تتحسب على إحداثياتها.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- settings sheet -->
 <div class="sheet-wrap" id="settingsSheet" hidden>
   <div class="sheet-backdrop" data-close="settingsSheet"></div>
